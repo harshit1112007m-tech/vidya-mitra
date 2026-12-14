@@ -212,6 +212,35 @@ export default function HomePage() {
               </Link>
             ))}
           </div>
+
+          {/* Study Planner & Streak Highlight Banner */}
+          <div className="mt-8 p-6 rounded-2xl bg-gradient-to-r from-indigo-50 via-violet-50 to-purple-50 dark:from-indigo-950/40 dark:via-slate-900 dark:to-violet-950/40 border border-indigo-200/80 dark:border-indigo-800/60 flex flex-col md:flex-row items-center justify-between gap-4">
+            <div className="text-center md:text-left">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300 mb-1">
+                <span>⏳ Exam Countdown &amp; Daily Study Streak</span>
+              </div>
+              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+                Prepare Smarter with Day-by-Day Study Plans &amp; Weak-Topic Insights
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1">
+                Enter your exam date and syllabus to generate a regional-language revision schedule and keep your daily study streak alive.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 flex-shrink-0">
+              <Link
+                href="/planner"
+                className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs sm:text-sm shadow-sm transition-all whitespace-nowrap"
+              >
+                Open Study Planner →
+              </Link>
+              <Link
+                href="/progress"
+                className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 font-semibold text-xs sm:text-sm transition-all whitespace-nowrap"
+              >
+                View Streak
+              </Link>
+            </div>
+          </div>
         </div>
       </section>
 

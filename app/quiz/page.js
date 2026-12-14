@@ -1,17 +1,17 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import SettingsBar from '@/components/SettingsBar';
 import Loader from '@/components/Loader';
 import Toast from '@/components/Toast';
-import { useSettings } from '@/lib/settings-context';
+import { useSettings, SUBJECTS } from '@/lib/settings-context';
 import { useAuth } from '@/lib/auth-context';
-import { saveStoredQuizAttempt } from '@/lib/storage';
+import { saveStoredQuizAttempt, recordStudyActivity } from '@/lib/storage';
 
 export default function QuizPage() {
   const { user } = useAuth();
-  const { settings, currentLangInfo } = useSettings();
+  const { settings, setSubject, currentLangInfo } = useSettings();
   const [topic, setTopic] = useState('');
   const [questionCount, setQuestionCount] = useState(5);
   const [loading, setLoading] = useState(false);
@@ -20,6 +20,19 @@ export default function QuizPage() {
   const [submitted, setSubmitted] = useState(false);
   const [score, setScore] = useState(0);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const paramTopic = params.get('topic');
+    const paramSubject = params.get('subject');
+    if (paramTopic) {
+      setTopic(paramTopic);
+    }
+    if (paramSubject && SUBJECTS.includes(paramSubject)) {
+      setSubject(paramSubject);
+    }
+  }, []);
 
   const sampleTopics = {
     DBMS: ['ACID Properties', 'Normalization (1NF to BCNF)', 'Indexing & B-Trees', 'SQL Joins & Subqueries'],
@@ -115,6 +128,7 @@ export default function QuizPage() {
       },
       user?.id || null
     );
+    recordStudyActivity('quizzes', user?.id || null);
   };
 
   const handleResetQuiz = () => {

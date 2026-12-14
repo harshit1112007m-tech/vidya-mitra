@@ -4,7 +4,14 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import SettingsBar from '@/components/SettingsBar';
 import { useAuth } from '@/lib/auth-context';
-import { fetchRemoteQuizHistory, clearStoredQuizHistory } from '@/lib/storage';
+import {
+  fetchRemoteQuizHistory,
+  clearStoredQuizHistory,
+  getStoredStudyActivity,
+  computeStudyStreak,
+  computeWeakTopicInsights,
+  getStoredStudyPlans,
+} from '@/lib/storage';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -35,14 +42,34 @@ ChartJS.register(
 export default function ProgressPage() {
   const { user } = useAuth();
   const [history, setHistory] = useState([]);
+  const [activityMap, setActivityMap] = useState({});
+  const [upcomingExam, setUpcomingExam] = useState(null);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     let active = true;
     async function load() {
-      const records = await fetchRemoteQuizHistory(user?.id || null);
+      const uid = user?.id || null;
+      const records = await fetchRemoteQuizHistory(uid);
+      const activity = getStoredStudyActivity(uid);
+      const plans = getStoredStudyPlans(uid);
+
+      // Find nearest upcoming exam for quick banner
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const upcoming = plans
+        .map((p) => {
+          const examDt = new Date(p.examDate + 'T00:00:00');
+          const daysLeft = Math.ceil((examDt.getTime() - today.getTime()) / 86400000);
+          return { ...p, daysLeft };
+        })
+        .filter((p) => !Number.isNaN(p.daysLeft) && p.daysLeft >= 0)
+        .sort((a, b) => a.daysLeft - b.daysLeft)[0] || null;
+
       if (active) {
         setHistory(records || []);
+        setActivityMap(activity || {});
+        setUpcomingExam(upcoming);
         setMounted(true);
       }
     }
@@ -109,6 +136,10 @@ export default function ProgressPage() {
       bestSubject = sub;
     }
   });
+
+  // Streak & Weak-Topic Insights
+  const streakInfo = computeStudyStreak(history, activityMap);
+  const insights = computeWeakTopicInsights(history);
 
   // Data for Line Chart (chronological: oldest to newest)
   const chronologicalHistory = [...history].reverse();
@@ -303,6 +334,202 @@ export default function ProgressPage() {
               {totalCorrect} / {totalQuestions}
             </div>
             <p className="text-[11px] text-slate-500 mt-1">Correct answers</p>
+          </div>
+        </div>
+
+        {/* Daily Study Streak & Weak-Topic Insights */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Daily Study Streak Card */}
+          <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-amber-100 dark:bg-amber-950/80 text-amber-600 dark:text-amber-400 text-base">
+                    🔥
+                  </span>
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                      Daily Study Streak
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Quizzes, doubts, summaries, flashcards &amp; study tasks count daily
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <span
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap ${
+                  streakInfo.studiedToday
+                    ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                {streakInfo.studiedToday ? 'Active Today ✓' : 'Study Today!'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
+                <p className="text-[11px] text-slate-400 font-medium">Current Streak</p>
+                <p className="text-xl font-extrabold text-amber-600 dark:text-amber-400 mt-0.5">
+                  {streakInfo.currentStreak} {streakInfo.currentStreak === 1 ? 'day' : 'days'}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
+                <p className="text-[11px] text-slate-400 font-medium">Best Streak</p>
+                <p className="text-xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-0.5">
+                  {streakInfo.longestStreak} {streakInfo.longestStreak === 1 ? 'day' : 'days'}
+                </p>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800">
+                <p className="text-[11px] text-slate-400 font-medium">Active Days</p>
+                <p className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                  {streakInfo.totalActiveDays}
+                </p>
+              </div>
+            </div>
+
+            {/* 14-day Consistency Strip */}
+            <div>
+              <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2">
+                <span>Last 14 Days Activity</span>
+                <span>{upcomingExam ? `Next exam: ${upcomingExam.examName} (${upcomingExam.daysLeft}d)` : 'Keep it going!'}</span>
+              </div>
+              <div className="grid grid-cols-14 gap-1.5" style={{ gridTemplateColumns: 'repeat(14, minmax(0, 1fr))' }}>
+                {streakInfo.recentDays.map((day) => {
+                  const bgClass =
+                    day.count >= 3
+                      ? 'bg-emerald-500 text-white'
+                      : day.count >= 1
+                      ? 'bg-emerald-300 dark:bg-emerald-700 text-emerald-950 dark:text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-400';
+                  return (
+                    <div
+                      key={day.dateKey}
+                      title={`${day.label}: ${day.count} study action${day.count === 1 ? '' : 's'}`}
+                      className={`h-8 rounded-lg flex flex-col items-center justify-center text-[10px] font-semibold transition-all ${bgClass} ${
+                        day.isToday ? 'ring-2 ring-indigo-500 ring-offset-1 dark:ring-offset-slate-900' : ''
+                      }`}
+                    >
+                      <span>{day.shortDay}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-1 flex items-center justify-between border-t border-slate-100 dark:border-slate-800 text-xs">
+              <span className="text-slate-500 dark:text-slate-400">
+                Need an exam countdown schedule?
+              </span>
+              <Link
+                href="/planner"
+                className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+              >
+                Open Study Planner →
+              </Link>
+            </div>
+          </div>
+
+          {/* Weak-Topic Insights Card */}
+          <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col justify-between space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400">
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </span>
+                <div>
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    Weak-Topic Insights
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Topics scoring below 75% flagged for quick revision
+                  </p>
+                </div>
+              </div>
+              {insights.weakTopics.length > 0 && (
+                <Link
+                  href="/planner"
+                  className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold hover:bg-indigo-100 dark:hover:bg-indigo-900 transition-colors whitespace-nowrap"
+                >
+                  Plan Revision
+                </Link>
+              )}
+            </div>
+
+            {history.length === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-6 text-slate-400">
+                <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                  Take a quiz to unlock topic insights
+                </p>
+                <p className="text-xs mt-1 max-w-xs">
+                  Vidya Mitra will automatically detect weak subjects and topics to help you focus before exams.
+                </p>
+              </div>
+            ) : insights.weakTopics.length > 0 ? (
+              <div className="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                {insights.weakTopics.slice(0, 5).map((item) => (
+                  <div
+                    key={`${item.subject}-${item.topic}`}
+                    className="p-3 rounded-xl bg-rose-50/70 dark:bg-rose-950/25 border border-rose-200/80 dark:border-rose-900/60 flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          {item.subject}
+                        </span>
+                        <span className="text-xs font-bold text-rose-700 dark:text-rose-300">
+                          {item.avgPercentage}% avg
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          ({item.attempts} {item.attempts === 1 ? 'try' : 'tries'})
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate mt-1" title={item.topic}>
+                        {item.topic}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/quiz?subject=${encodeURIComponent(item.subject)}&topic=${encodeURIComponent(item.topic)}`}
+                      className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold whitespace-nowrap transition-colors"
+                    >
+                      Practice →
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="p-4 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 space-y-2">
+                <p className="text-sm font-bold text-emerald-800 dark:text-emerald-300">
+                  Great job! No weak topics detected 🎉
+                </p>
+                <p className="text-xs text-emerald-700 dark:text-emerald-400">
+                  All your tested topics average 75% or above. Try switching to Intermediate/Advanced difficulty or testing a new subject!
+                </p>
+              </div>
+            )}
+
+            {insights.strongTopics.length > 0 && (
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
+                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                  Strong Topics (≥ 80%)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {insights.strongTopics.slice(0, 4).map((t) => (
+                    <span
+                      key={`${t.subject}-${t.topic}`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300"
+                    >
+                      <span>{t.topic}</span>
+                      <span className="font-bold">({t.avgPercentage}%)</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

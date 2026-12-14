@@ -7,6 +7,8 @@ import Markdown from '@/components/Markdown';
 import Loader from '@/components/Loader';
 import Toast from '@/components/Toast';
 import { useSettings } from '@/lib/settings-context';
+import { useAuth } from '@/lib/auth-context';
+import { recordStudyActivity } from '@/lib/storage';
 
 const MAX_CHAR_CAP = 200000;
 const MAX_IMAGES = 5;
@@ -96,6 +98,7 @@ function processImageFile(file) {
 }
 
 export default function SummarizePage() {
+  const { user } = useAuth();
   const { settings, currentLangInfo } = useSettings();
   const [text, setText] = useState('');
   const [images, setImages] = useState([]);
@@ -278,6 +281,7 @@ export default function SummarizePage() {
       }
 
       setSummary(data.summary);
+      recordStudyActivity('summaries', user?.id || null);
     } catch (err) {
       console.error('[SummarizePage] Error:', err);
       setError(err.message || 'Something went wrong while generating the summary.');

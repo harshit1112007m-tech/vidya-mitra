@@ -12,6 +12,7 @@ import {
   saveStoredChatHistory,
   clearStoredChatHistory,
   syncChatMessageToSupabase,
+  recordStudyActivity,
 } from '@/lib/storage';
 
 const QUICK_PROMPTS = {
@@ -207,6 +208,7 @@ You can also click on any suggestion below or use the microphone to ask your dou
       setMessages(finalHistory);
       saveStoredChatHistory(finalHistory, user?.id);
       syncChatMessageToSupabase(user?.id, { role: 'assistant', content: data.reply }, settings.language, settings.subject);
+      recordStudyActivity('doubts', user?.id || null);
     } catch (err) {
       console.error('[ChatPage] Error:', err);
       setError(err.message || 'Something went wrong while connecting to Vidya Mitra.');

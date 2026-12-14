@@ -5,8 +5,11 @@ import SettingsBar from '@/components/SettingsBar';
 import Loader from '@/components/Loader';
 import Toast from '@/components/Toast';
 import { useSettings } from '@/lib/settings-context';
+import { useAuth } from '@/lib/auth-context';
+import { recordStudyActivity } from '@/lib/storage';
 
 export default function FlashcardsPage() {
+  const { user } = useAuth();
   const { settings, currentLangInfo } = useSettings();
   const [topic, setTopic] = useState('');
   const [cards, setCards] = useState(null);
@@ -82,6 +85,7 @@ export default function FlashcardsPage() {
       }
 
       setCards(data.cards);
+      recordStudyActivity('flashcards', user?.id || null);
     } catch (err) {
       console.error('[FlashcardsPage] Error:', err);
       setError(err.message || 'Something went wrong while generating flashcards.');
